@@ -3,6 +3,7 @@ import {
   addressIdentity,
   decodeEncodedWords,
   formatMailbox,
+  nameRuns,
   isAddressPlaceholder,
   isEmailAddress,
   parseMailbox,
@@ -203,10 +204,52 @@ describe('our address rule', () => {
       expect(formatMailbox({ address: 'ada@example.com' })).toBe('ada@example.com');
     });
 
+    it('keeps the spaces a quoted name was written with', () => {
+      for (const written of [
+        '" Hi Test" <test@example.com>',
+        '"Hi Test " <test@example.com>',
+        '"Hi  Test" <test@example.com>',
+        '"Hi\tTest" <test@example.com>',
+        '" " <test@example.com>',
+      ]) {
+        expect(formatMailbox(parseMailbox(written))).toBe(written);
+        expect(splitAddresses(written)).toEqual([written]);
+      }
+      expect(parseMailbox('" Hi Test" <test@example.com>').name).toBe(' Hi Test');
+    });
+
+    it('drops the spaces around a mailbox, which are no part of it', () => {
+      expect(splitAddresses('  Hi Test <test@example.com>  ,  b@c.de ')).toEqual([
+        'Hi Test <test@example.com>',
+        'b@c.de',
+      ]);
+    });
+
     it('escapes a quote inside a quoted name', () => {
       expect(formatMailbox({ name: 'Ada "the" Lovelace', address: 'a@b.co' })).toBe(
         '"Ada \\"the\\" Lovelace" <a@b.co>',
       );
+    });
+  });
+
+  describe('nameRuns', () => {
+    const stray = (name: string) => nameRuns(name).map((run) => (run.stray ? `[${run.text}]` : run.text));
+
+    it('is one run for a name with a single space between its words', () => {
+      expect(nameRuns('Ada Lovelace')).toEqual([{ text: 'Ada Lovelace', stray: false }]);
+    });
+
+    it('sets apart each space at the start, at the end and in a doubled run, and a tab', () => {
+      expect(stray(' Hi Test')).toEqual(['[ ]', 'Hi Test']);
+      expect(stray('Hi Test  ')).toEqual(['Hi Test', '[ ]', '[ ]']);
+      expect(stray('Hi  Test')).toEqual(['Hi', '[ ]', '[ ]', 'Test']);
+      expect(stray('Hi\tTest')).toEqual(['Hi', '[\t]', 'Test']);
+      expect(stray(' ')).toEqual(['[ ]']);
+    });
+
+    it('joins back into the name', () => {
+      const name = '  Hi   Test \t';
+      expect(nameRuns(name).map((run) => run.text).join('')).toBe(name);
     });
   });
 

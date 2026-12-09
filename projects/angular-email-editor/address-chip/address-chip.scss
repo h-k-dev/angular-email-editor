@@ -224,7 +224,29 @@
   line-height: var(--email-address-chip-height, 24px);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  // One line, as `nowrap` — and the name's spaces as written: a leading
+  // space is the user's to see, and to take back.
+  white-space: pre;
+}
+
+// ── stray space ─────────────────────────────────────────────────────────
+// A space the name only keeps inside quotes — at its start or end, or
+// doubled — is drawn as the open box (U+2423, the symbol for a space), the
+// way an editor shows whitespace, in the tone of text that recedes. The
+// character stays a space — what is copied, dragged and saved — and takes
+// no room of its own: the mark stands where it stood, at the mark's width,
+// in the chip's type, and is not spoken.
+:host :where([data-slot='space']) {
+  font-size: 0;
+}
+
+:host :where([data-slot='space'])::before {
+  content: var(--email-address-chip-space-mark, '␣') / '';
+  font-size: var(--email-address-chip-font-size, var(--mat-sys-body-medium-size, 0.875rem));
+  color: var(
+    --email-address-chip-space-color,
+    var(--mat-sys-on-surface-variant, light-dark(#444746, #c4c7c5))
+  );
 }
 
 // ── copied: a hold put the address on the clipboard ─────────────────────

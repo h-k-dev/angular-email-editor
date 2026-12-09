@@ -1,6 +1,9 @@
 <!-- The name when there is one, the address otherwise; the header form is
-     the host's title, which is where a lone name recovers its address. -->
-<span data-slot="name">{{ mailbox().name ?? mailbox().address }}</span>
+     the host's title, which is where a lone name recovers its address. A
+     stray space of the name — at its start or end, or doubled — stays the
+     space it is and is drawn as the open box, ␣ (`space`), the way an
+     editor shows whitespace. One line: the name keeps its whitespace as written. -->
+<span data-slot="name">@for (run of face(); track $index) {@if (run.stray) {<span data-slot="space">{{ run.text }}</span>} @else {{{ run.text }}}}</span>
 
 @if (note(); as note) {
   <!-- Spoken, not shown: the state is drawn by data-invalid or data-pending

@@ -136,6 +136,8 @@ export default {
     mergeTags: '差し込みタグ {{count}} 個',
     noMergeTags: '差し込みタグなし',
     empty: 'テンプレートがありません。',
+    search: 'テンプレートを検索',
+    noMatch: '「{{query}}」という名前のテンプレートはありません。',
     new: '新しいテンプレート',
     add: {
       title: '新しいテンプレート',

@@ -50,6 +50,19 @@ describe('AddressChip', () => {
     expect(note()).toBeNull();
   });
 
+  it('draws the stray spaces of a name — at its start, its end, doubled — and keeps them spaces', async () => {
+    host.address.set('" Hi  Test " <test@example.com>');
+    await fixture.whenStable();
+    expect(name().textContent).toBe(' Hi  Test ');
+    const spaces = [...name().querySelectorAll('[data-slot=space]')];
+    expect(spaces.map((space) => space.textContent)).toEqual([' ', ' ', ' ', ' ']);
+
+    host.address.set('Hi Test <test@example.com>');
+    await fixture.whenStable();
+    expect(name().textContent).toBe('Hi Test');
+    expect(name().querySelector('[data-slot=space]')).toBeNull();
+  });
+
   it('shows the address when there is no name', async () => {
     host.address.set('ada@example.com');
     await fixture.whenStable();

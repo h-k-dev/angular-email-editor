@@ -64,6 +64,11 @@ const QUOTED_LOCAL = /^"(?:[\x20\x21\x23-\x5B\x5D-\x7E\u0080-\u{10FFFF}]|\\[\x20
 const LABEL = /^(?!-)[\p{L}\p{N}\p{M}-]{1,63}(?<!-)$/u;
 /** Characters a display name must be quoted to carry: RFC 5322's specials. */
 const SPECIALS = /[()<>[\]:;@\\,."]/;
+/** The stray whitespace of a display name — what it only keeps inside
+    quotes: at its start or end, two or more in a row, or any that is not a
+    plain space. A bare phrase reads back with one space between its words
+    and none around them. */
+const STRAY = /^\s+|\s+$|\s{2,}|[^\S ]/g;
 
 const octets = (text: string): number => new TextEncoder().encode(text).length;
 
@@ -251,9 +256,10 @@ export function parseMailbox(raw: string): Mailbox {
 
 /** A phrase's words as a display name: one space between words, encoded
     words decoded — and two encoded words only whitespace separates joined
-    with none (RFC 2047 §6.2). */
+    with none (RFC 2047 §6.2). What a quoted word holds is the name as
+    written, its leading and trailing spaces too: nothing is trimmed. */
 function phrase(words: readonly string[]): string {
-  return decodeEncodedWords(words.join(' ')).trim();
+  return decodeEncodedWords(words.join(' '));
 }
 
 function closing(text: string, from: number, quote: string): number {
@@ -279,12 +285,38 @@ const unescape = (text: string) => text.replace(/\\([\s\S])/g, '$1');
 // ── format ───────────────────────────────────────────────────────────────
 
 /** The header form of a mailbox — the name quoted (and escaped) when it has
-    to be. UTF-8 stays as it is (RFC 6532); a mailer encodes for the wire. */
+    to be. The name goes in as it is, never trimmed: what `parseMailbox` read
+    is what is written back. UTF-8 stays as it is (RFC 6532); a mailer
+    encodes for the wire. */
 export function formatMailbox(mailbox: Mailbox): string {
-  const name = mailbox.name?.trim();
+  const name = mailbox.name;
   if (!name) return mailbox.address;
-  const quoted = SPECIALS.test(name) || /\s{2}/.test(name) ? `"${name.replace(/["\\]/g, '\\$&')}"` : name;
+  const quoted = SPECIALS.test(name) || name.search(STRAY) >= 0 ? `"${name.replace(/["\\]/g, '\\$&')}"` : name;
   return `${quoted} <${mailbox.address}>`;
+}
+
+/** A run of a display name: its text, and whether it is a stray whitespace
+    character — one the name only keeps inside quotes. */
+export interface NameRun {
+  readonly text: string;
+  readonly stray: boolean;
+}
+
+/** A display name cut into runs, in order — the text between its stray
+    whitespace, and each stray whitespace character on its own — for a face
+    that draws them, the way an editor shows whitespace: ` Hi  Test` is a
+    stray space, `Hi`, two stray spaces, `Test`. The runs' texts joined are
+    the name again. */
+export function nameRuns(name: string): NameRun[] {
+  const runs: NameRun[] = [];
+  let from = 0;
+  for (const match of name.matchAll(STRAY)) {
+    if (match.index > from) runs.push({ text: name.slice(from, match.index), stray: false });
+    for (const char of match[0]) runs.push({ text: char, stray: true });
+    from = match.index + match[0].length;
+  }
+  if (from < name.length) runs.push({ text: name.slice(from), stray: false });
+  return runs;
 }
 
 // ── split ────────────────────────────────────────────────────────────────

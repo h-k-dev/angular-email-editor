@@ -137,6 +137,8 @@ export default {
     mergeTags: '{{count}} Platzhalter',
     noMergeTags: 'Keine Platzhalter',
     empty: 'Hier sind keine Vorlagen.',
+    search: 'Vorlagen durchsuchen',
+    noMatch: 'Keine Vorlage heißt „{{query}}“.',
     new: 'Neue Vorlage',
     add: {
       title: 'Neue Vorlage',

@@ -1,5 +1,19 @@
 <header page-header>
   <h1 class="gallery-title">{{ 'templates.title' | translate }}</h1>
+  <!-- By name or kind; the feed follows once the typing stops — and lies
+       down into rows, a search's results. -->
+  <label class="gallery-search">
+    <mat-icon class="gallery-search__icon" aria-hidden="true">search</mat-icon>
+    <input
+      type="search"
+      class="gallery-search__field"
+      [placeholder]="'templates.search' | translate"
+      [attr.aria-label]="'templates.search' | translate"
+      aria-controls="template-feed"
+      [value]="typed()"
+      (input)="type($event)"
+    />
+  </label>
   <button
     matIconButton
     type="button"
@@ -38,12 +52,21 @@
 <!-- The feed: only the rows in view drawn, the next page asked for as its
      end comes near, its skeletons in the card's shape meanwhile. Cards 360px
      at the least and four at the most — a 2K screen holds four, 1080p too,
-     the aside open or the rail; a laptop three, a small one two. -->
+     the aside open or the rail; a laptop three, a small one two. YouTube's
+     gaps: 16px across, twice that down — the wash of a hovered card (12px
+     past it) all but meets its neighbours'. A search's results are YouTube's
+     too: one to a line, lying down, the list 1250px at the widest and centred
+     past that — a line is not read across a whole wide screen. -->
 <virtual-grid
   class="gallery-grid"
+  id="template-feed"
+  [attr.data-layout]="layout()"
+  [style.--template-card-row-thumb.px]="rowThumbnailWidth"
   [min]="360"
-  [maxColumns]="4"
-  [estimate]="340"
+  [maxColumns]="layout() === 'row' ? 1 : 4"
+  [max]="layout() === 'row' ? 1250 : null"
+  [rowGap]="32"
+  [estimate]="layout() === 'row' ? 240 : 340"
   [total]="total()"
   [tint]="tint"
   [label]="'templates.title' | translate"
@@ -54,6 +77,7 @@
     template-card
     *virtualGridItem="let card of cards()"
     [card]="card"
+    [layout]="layout()"
     [hueOf]="card.template.name"
     (changed)="patch($event)"
   ></article>
@@ -72,5 +96,5 @@
 </virtual-grid>
 
 @if (empty()) {
-  <p class="gallery-empty">{{ 'templates.empty' | translate }}</p>
+  <p class="gallery-empty">{{ emptyKey() | translate: { query: query() } }}</p>
 }

@@ -1,4 +1,14 @@
-import { Component, Injector, computed, inject, resource, signal } from '@angular/core';
+import {
+  Component,
+  Injector,
+  computed,
+  debounced,
+  effect,
+  inject,
+  resource,
+  signal,
+  untracked,
+} from '@angular/core';
 
 // Angular Material
 import { MatIconButton } from '@angular/material/button';
@@ -9,7 +19,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 import { HueOf, tintOf } from '../../../partials/common/hue-of/hue-of';
 import { Examples, ExampleSet } from '../../../../core/email/examples';
-import { Filter, escapeLike } from '../../../../core/email/loopback-filter';
+import { Filter, Where, escapeLike } from '../../../../core/email/loopback-filter';
 import {
   EmailTemplate,
   Templates,
@@ -20,7 +30,9 @@ import { Viewport } from '../../../../core/layout/viewport';
 import { PageScroller } from '../../../../core/router/page-scroller';
 import { I18n } from '../../../../core/translations/i18n';
 import {
+  TEMPLATE_ROW_THUMBNAIL_WIDTH,
   TemplateCard,
+  TemplateCardLayout,
   TemplateCardModel,
 } from '../../../partials/atomic/templates/template-card/template-card';
 import {
@@ -39,6 +51,9 @@ import {
 /** Templates a page of the feed asks the store for — the composer's
     Templates menu pages the same. */
 const PAGE_SIZE = 12;
+
+/** How long the typing must rest before the feed searches, ms. */
+const SEARCH_REST = 250;
 
 /** A shelf over the feed — every template, or one set's. */
 interface Shelf {
@@ -61,7 +76,9 @@ const mergeTagsIn = (html: string): number =>
  * page of skeletons under the feed while it loads (the grid's placeholders,
  * in the card's shape). Each card's wash is its template's colour. A thumbnail is drawn
  * only once its card is looked at (`*gridSeen`). The shelves over the feed
- * narrow it to one set, as YouTube's chips do. A card opens a new message
+ * narrow it to one set, as YouTube's chips do; the header's search narrows it
+ * by name, and lays what it finds down in rows — YouTube's results, picked by
+ * what they are called ({@link layout}). A card opens a new message
  * on its template. The header's + makes a new one — named, on a set — and
  * opens it in the designer.
  */
@@ -90,8 +107,10 @@ export class TemplateGallery {
   readonly #scroller = inject(PageScroller);
   readonly #injector = inject(Injector);
 
+  readonly #viewport = inject(Viewport);
+
   /** A touch screen scrolls the shelves with a finger: no paddles, no drag. */
-  protected readonly touch = inject(Viewport).touch;
+  protected readonly touch = this.#viewport.touch;
 
   /** The sets the store's templates come from: the catalogue's documents
       — every MJML example among them, so the feed is the render check too. */
@@ -114,6 +133,43 @@ export class TemplateGallery {
       })),
     ];
   });
+
+  /// Search
+  /** What the search field holds, as it is typed. */
+  protected readonly typed = signal('');
+  /** What the feed is searched for: what was typed, once the typing rested. */
+  protected readonly query = signal('');
+
+  protected type(event: Event): void {
+    this.typed.set((event.target as HTMLInputElement).value);
+  }
+
+  readonly #rested = debounced(this.typed, SEARCH_REST);
+
+  /** The typing rested on other words: the feed starts over on them, from the top. */
+  readonly #searchesOnceTypingRests = effect(() => {
+    if (this.#rested.status() !== 'resolved') return;
+    const query = this.#rested.value().trim();
+    untracked(() => {
+      if (query === this.query()) return;
+      this.query.set(query);
+      this.#restart();
+      this.#scroller.scrollToPosition([0, 0]);
+    });
+  });
+
+  /**
+   * A search's results lie down, one to a line: they are picked by what they are
+   * called, so the words get the room — browsing, with no search, is by the picture.
+   * Not on a phone: there is no room beside a thumbnail, and its one column of cards
+   * is a list already.
+   */
+  protected readonly layout = computed<TemplateCardLayout>(() =>
+    this.query() && !this.#viewport.compact() ? 'row' : 'card',
+  );
+
+  /** A result's thumbnail, px across: the cards' and their skeletons'. */
+  protected readonly rowThumbnailWidth = TEMPLATE_ROW_THUMBNAIL_WIDTH;
 
   /** The templates come so far, in the store's order. */
   readonly #rows = signal<readonly EmailTemplate[]>([]);
@@ -154,8 +210,11 @@ export class TemplateGallery {
 
   protected readonly loading = this.#loading.asReadonly();
 
-  /** The shelf holds nothing. */
+  /** The shelf holds nothing — or nothing called what is searched for. */
   protected readonly empty = computed(() => this.#done() && this.#rows().length === 0);
+  protected readonly emptyKey = computed(() =>
+    this.query() ? 'templates.noMatch' : 'templates.empty',
+  );
 
   /** A shelf pressed: the feed starts over on it, from the top. */
   protected pick(key: string | null): void {
@@ -208,9 +267,8 @@ export class TemplateGallery {
     if (this.#loading() || this.#done()) return;
     const request = (this.#request = new AbortController());
     this.#loading.set(true);
-    const shelf = this.shelf();
     const filter: Filter<EmailTemplate> = {
-      where: shelf ? { id: { like: `${escapeLike(shelf)}/%` } } : undefined,
+      where: this.#where(),
       order: 'name ASC',
       skip: this.#rows().length,
       limit: PAGE_SIZE,
@@ -229,6 +287,19 @@ export class TemplateGallery {
         this.#loading.set(false);
       }
     }
+  }
+
+  /** What the feed holds: the shelf's templates, of them the ones whose name
+      or kind has the words searched for. */
+  #where(): Where<EmailTemplate> | undefined {
+    const shelf = this.shelf();
+    const query = this.query();
+    const words = `%${escapeLike(query)}%`;
+    const clauses: Where<EmailTemplate>[] = [
+      ...(shelf ? [{ id: { like: `${escapeLike(shelf)}/%` } }] : []),
+      ...(query ? [{ or: [{ name: { ilike: words } }, { tag: { ilike: words } }] }] : []),
+    ];
+    return clauses.length ? { and: clauses } : undefined;
   }
 
   /** A template saved in the designer: its card redrawn as stored, in

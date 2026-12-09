@@ -13,7 +13,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { ADDRESS_RULES } from '@h-k-dev/angular-email-editor/address';
+import { ADDRESS_RULES, nameRuns } from '@h-k-dev/angular-email-editor/address';
 import { AddressChipRemove, AddressChipRemoveContext } from './address-chip.slots';
 
 /** The drag data type that carries a chip's address between address
@@ -49,7 +49,7 @@ function copyWithCommand(text: string): boolean {
  * title. An address that is not one is flagged, not refused — the user
  * sees the typo, the host decides what to do about it.
  *
- * **Parts are `data-slot`s** — `name`, `note`, `trailing`, `remove` — and
+ * **Parts are `data-slot`s** — `name`, `space`, `note`, `trailing`, `remove` — and
  * that is how it is styled from outside: theme it through the `--email-*` tokens, and reach
  * a part for a structural override with two attributes
  * (`[email-address-chip] [data-slot='name'][data-slot]`).
@@ -357,6 +357,13 @@ export class AddressChip {
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly mailbox = computed(() => this.#rules.parse(this.address()));
+
+  /** What the chip shows, in runs: the name when there is one — its stray
+      whitespace set apart, to be drawn — the address otherwise. */
+  protected readonly face = computed(() => {
+    const { name, address } = this.mailbox();
+    return name ? nameRuns(name) : [{ text: address, stray: false }];
+  });
 
   /** Whether the address part is well-formed. Public so a list can count. */
   readonly valid = computed(() => this.#rules.isValid(this.mailbox().address));

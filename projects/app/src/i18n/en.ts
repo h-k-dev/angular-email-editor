@@ -140,6 +140,8 @@ export default {
     mergeTags: '{{count}} merge tags',
     noMergeTags: 'No merge tags',
     empty: 'No templates here.',
+    search: 'Search templates',
+    noMatch: 'No template is called “{{query}}”.',
     new: 'New template',
     add: {
       title: 'New template',

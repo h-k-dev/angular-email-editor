@@ -13,10 +13,56 @@ $inset: 24px;
   font: var(--mat-sys-title-medium);
 }
 
+// The snippets' search, in the header: a quiet field at its end, before the +.
+.gallery-search {
+  flex: 0 1 20rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  padding-inline: 12px;
+  block-size: 32px;
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-surface-container);
+  color: var(--mat-sys-on-surface-variant);
+
+  &:focus-within {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+}
+
+.gallery-search__icon {
+  --mat-icon-size: 20px;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  font-size: 20px;
+}
+
+.gallery-search__field {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+
+  &::placeholder {
+    color: var(--mat-sys-placeholder, var(--mat-sys-on-surface-variant));
+  }
+
+  // The field says nothing more than the text it holds: no browser ×.
+  &::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
 // The +, at the header's end.
 .gallery-new {
   flex: none;
-  margin-inline-start: auto;
 }
 
 // On the page's own surface, so the feed scrolls under them unseen; one
@@ -84,6 +130,22 @@ $inset: 24px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+// A skeleton result: the card lying down, its thumbnail as wide as the card's.
+.gallery-grid[data-layout='row'] .gallery-ghost {
+  flex-direction: row;
+  align-items: start;
+  gap: 16px;
+
+  .gallery-ghost__thumb {
+    flex: none;
+    inline-size: var(--template-card-row-thumb, 320px);
+  }
+
+  .gallery-ghost__meta {
+    flex: 1 1 0;
+  }
 }
 
 .gallery-ghost__thumb,
