@@ -11,9 +11,9 @@ import {
 } from '@angular/core';
 import { ADDRESS_RULES, nameRuns } from '@h-k-dev/angular-email-editor/address';
 import { EMAIL_ANNOUNCER } from '@h-k-dev/angular-email-editor/announcer';
-import { AddressChipDrag } from './address-chip.drag';
+import { AddressChipDrag } from './drag/address-chip.drag';
 import { AddressChipRemove, AddressChipRemoveContext } from './address-chip.slots';
-import { HOLD_TO_COPY_EXCEPT, HoldToCopy } from './hold-to-copy';
+import { HOLD_TO_COPY_EXCEPT, HoldToCopy } from './hold-to-copy/hold-to-copy';
 
 /**
  * One address as a chip, the way Gmail draws it: the display name when the

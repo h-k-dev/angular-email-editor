@@ -3,6 +3,6 @@
  */
 
 export * from './address-chip';
-export * from './address-chip.drag';
+export * from './drag/address-chip.drag';
 export * from './address-chip.slots';
-export * from './hold-to-copy';
+export * from './hold-to-copy/hold-to-copy';

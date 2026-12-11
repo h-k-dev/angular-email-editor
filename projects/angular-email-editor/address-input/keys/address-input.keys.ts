@@ -1,6 +1,6 @@
 import { separatesAt } from '@h-k-dev/angular-email-editor/address';
-import type { AddressInputHost } from './address-input.host';
-import { acceptsAddress } from './address-list.transform';
+import type { AddressInputHost } from '../address-input.host';
+import { acceptsAddress } from '../list/address-list.transform';
 
 /**
  * Keyboard behaviour for the address input:

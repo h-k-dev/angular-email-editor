@@ -5,5 +5,5 @@
 export * from './address-input';
 export * from './address-input.slots';
 export * from './address-rules';
-export * from './address-drag-group';
-export * from './address-input.drop';
+export * from './drop/address-drag-group';
+export * from './drop/address-input.drop';

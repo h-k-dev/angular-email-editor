@@ -24,10 +24,10 @@ import {
   handleAddressClipboard,
   handleAddressPaste,
   recordCopiedAddress,
-} from './address-input.clipboard';
-import { AddressDrop, AddressDropTarget } from './address-input.drop';
+} from './clipboard/address-input.clipboard';
+import { AddressDrop, AddressDropTarget } from './drop/address-input.drop';
 import type { AddressInputHost } from './address-input.host';
-import { handleAddressInputKeydown } from './address-input.keys';
+import { handleAddressInputKeydown } from './keys/address-input.keys';
 import { AddressInputLabel } from './address-input.slots';
 import {
   acceptsAddress,
@@ -38,7 +38,7 @@ import {
   sameList,
   settleAddresses,
   trailingMalformed,
-} from './address-list.transform';
+} from './list/address-list.transform';
 
 let nextId = 0;
 

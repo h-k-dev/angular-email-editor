@@ -1,6 +1,6 @@
 import { Directive, ElementRef, booleanAttribute, inject, input, signal } from '@angular/core';
 import { setChipDragImage } from './drag-image.dom';
-import { HoldToCopy } from './hold-to-copy';
+import { HoldToCopy } from '../hold-to-copy/hold-to-copy';
 
 /** The drag data type that carries a chip's address between address
     inputs — one entry, in header form, exactly as the list holds it. It is

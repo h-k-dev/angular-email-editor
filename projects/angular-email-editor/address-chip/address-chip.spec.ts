@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AddressChip } from './address-chip';
-import { ADDRESS_DRAG_TYPE } from './address-chip.drag';
+import { ADDRESS_DRAG_TYPE } from './drag/address-chip.drag';
 import { AddressChipRemove } from './address-chip.slots';
 
 @Component({

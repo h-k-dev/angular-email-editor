@@ -111,25 +111,43 @@
 }
 
 // A placeholder a template fills in later: neither right nor wrong yet, so
-// not flagged. Tinted the way the editor tints a merge tag (and through its
-// token), so `{{contact.email}}` reads as one thing in the To field and in
-// the body; the spoken note says it in words.
+// not flagged. It is a token, to the letter, and reads as one: set in a
+// fixed-width face, the way code is, in the chip's own ink on the chip's
+// own surface — a step smaller, as a fixed-width face runs large beside
+// the row's type. Text only, as the flagged chip is; the spoken note says
+// it in words.
+:host([data-pending]) {
+  font-family: var(
+    --email-address-chip-pending-font-family,
+    ui-monospace,
+    'SF Mono',
+    Menlo,
+    Consolas,
+    monospace
+  );
+  font-size: var(--email-address-chip-pending-font-size, 0.8125rem);
+  letter-spacing: 0;
+}
+
+// No tint of its own. A host that wants the editor's merge-tag tint back
+// sets `--email-address-chip-pending-background`: the pill takes it, and
+// inline — where a chip has no surface — it hugs the text like the
+// editor's pill, painted over the box, never laid out.
 :host([data-pending])::before {
   background-color: var(
     --email-address-chip-pending-background,
     var(
-      --email-merge-tag-background,
-      color-mix(in srgb, var(--mat-sys-primary, #4c6ef5) 12%, transparent)
+      --email-address-chip-background,
+      var(--mat-sys-surface-container-high, light-dark(#e8eaed, #3c4043))
     )
   );
 }
 
-// Inline the tint stays — it is information, not chrome — hugging the text
-// like the editor's pill: painted over the box, never laid out.
 :host([data-pending][data-inline])::before {
   content: '';
   inset: 2px -3px;
   border-radius: var(--email-address-chip-pending-corner, 4px);
+  background-color: var(--email-address-chip-pending-background, transparent);
 }
 
 :host([aria-disabled='true']) {

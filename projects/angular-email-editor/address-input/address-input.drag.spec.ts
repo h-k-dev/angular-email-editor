@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormField, disabled, form, readonly } from '@angular/forms/signals';
 import { By } from '@angular/platform-browser';
 import { ADDRESS_DRAG_TYPE } from '@h-k-dev/angular-email-editor/address-chip';
-import { AddressDragGroup } from './address-drag-group';
+import { AddressDragGroup } from './drop/address-drag-group';
 import { AddressInput } from './address-input';
 
 /** A drag's data store, shared by every event of one drag the way the

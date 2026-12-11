@@ -1,6 +1,6 @@
 import { ADDRESS_DRAG_TYPE } from '@h-k-dev/angular-email-editor/address-chip';
-import type { AddressInputHost } from './address-input.host';
-import { partitionTokens } from './address-list.transform';
+import type { AddressInputHost } from '../address-input.host';
+import { partitionTokens } from '../list/address-list.transform';
 
 /** The entry a chip on this page last put on the clipboard — by a hold, by
     Ctrl+C or by Ctrl+X. A hold writes plain text only (the async clipboard
