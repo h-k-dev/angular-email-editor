@@ -3,8 +3,11 @@ import { liveRegionAnnouncer } from './announcer';
 describe('liveRegionAnnouncer', () => {
   const region = () => document.querySelector<HTMLElement>('[data-email-announcer]');
 
+  // The region is the page's, and the page may be shared with the spec
+  // files that ran before this one: start each test without one.
   beforeEach(() => {
     vi.useFakeTimers();
+    region()?.remove();
   });
 
   afterEach(() => {
