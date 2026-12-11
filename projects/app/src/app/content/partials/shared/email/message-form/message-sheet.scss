@@ -202,6 +202,10 @@ ul[email-attachment-chips] {
 
   flex: none;
   margin-inline: var(--mat-sys-spacing, 4px);
+  // The focus ring inside each half, as the icon buttons beside it draw
+  // theirs: heading a zoomed sheet the bar lies flush under the scroller's
+  // top edge, which cut a ring drawn outside.
+  --hk-split-button-focus-ring-offset: -2px;
 }
 
 // The toggle's face: the chevron, as any toggle's — toward the bar while the

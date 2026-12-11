@@ -176,7 +176,9 @@
 :host(:focus-visible) {
   outline: 2px solid
     var(--hk-split-button-focus-ring, var(--mat-sys-primary, light-dark(#0b57d0, #a8c7fa)));
-  outline-offset: 2px;
+  // Outside the half by default; a host whose bar lies flush against a
+  // clipping edge (a scroller's top) draws it inside: a negative offset.
+  outline-offset: var(--hk-split-button-focus-ring-offset, 2px);
 }
 
 :host(:disabled),

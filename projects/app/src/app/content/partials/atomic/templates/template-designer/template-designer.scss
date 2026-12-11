@@ -1,5 +1,4 @@
 @use '@angular/material' as mat;
-@use '@h-k-dev/angular-email-editor/styles/scroll';
 @use '../../../../../../styles/menu';
 @use '../../../../../../styles/split-handle';
 
@@ -183,8 +182,11 @@ $source-head: 32px;
 }
 
 // The dividers: the inbox's — a hairline, lit once the pointer rests on it
-// (styles/_split-handle.scss) — on each side pane's edge.
-.designer-divider {
+// (styles/_split-handle.scss) — on each side pane's edge. The phone
+// preview's light and dark divider (below) is the same handle: named here
+// with them, so the handle is written into this sheet once, not twice.
+.designer-divider,
+.designer-phone__divider {
   @include split-handle.handle;
 }
 
@@ -254,7 +256,6 @@ $source-head: 32px;
 // page between the bars, standing still as the mail scrolls. No knob: the
 // line is what is taken.
 .designer-phone__divider {
-  @include split-handle.handle;
   inset-inline-start: calc(var(--phone-split, 50%) - 4px);
 }
 
@@ -433,10 +434,10 @@ $source-head: 32px;
 
 // The envelope: the rows straight away, the files under them — scrolling
 // down on its own when they outgrow the room. Every part inside starts
-// 16px in, and 16px off the panel's top and foot alike.
+// 16px in, and 16px off the panel's top and foot alike. Its scrollbar is
+// the app's `.email-scroll` class (styles.scss), set in the template: the
+// mixin here would write the whole scrollbar into this sheet again.
 .designer-envelope {
-  @include scroll.scroll;
-
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
