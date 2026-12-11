@@ -64,10 +64,11 @@
 }
 
 // ── surface: painted, not laid out ──────────────────────────────────────
-// A filled chip: surface-container-high, a step above the row it sits on,
-// ringed in the outline ink — a muted text's, the placeholder's — as one
-// quiet line: on a dark paper the fill is all but the row's own, and
-// without its edge the pill reads as loose text with a × after it.
+// A filled chip: surface-container-high, a step above the row it sits on.
+// The fill is the whole pill: no edge of its own — the only line a chip
+// ever wears is the ring of the one the keys act on. A host whose paper
+// leaves the fill too close to the row gives it an edge through
+// `--email-address-chip-border-color`.
 :host::before {
   content: '';
   position: absolute;
@@ -80,8 +81,7 @@
     --email-address-chip-background,
     var(--mat-sys-surface-container-high, light-dark(#e8eaed, #3c4043))
   );
-  border: 1px solid
-    var(--email-address-chip-border-color, var(--mat-sys-outline, light-dark(#747775, #8e918f)));
+  border: 1px solid var(--email-address-chip-border-color, transparent);
   border-radius: var(--email-address-chip-corner, var(--mat-sys-corner-full, 12px));
 }
 
@@ -106,7 +106,7 @@
   );
   border-color: var(
     --email-address-chip-invalid-border-color,
-    var(--email-address-chip-border-color, var(--mat-sys-outline, light-dark(#747775, #8e918f)))
+    var(--email-address-chip-border-color, transparent)
   );
 }
 
@@ -238,6 +238,10 @@
 // in the chip's type, and is not spoken.
 :host :where([data-slot='space']) {
   font-size: 0;
+  // A box with no type still sets a strut at the name's line height, on a
+  // baseline of its own: the line would grow past the chip and the name
+  // ride high in it. No strut, so the line is the name's alone.
+  line-height: 0;
 }
 
 :host :where([data-slot='space'])::before {
@@ -246,29 +250,6 @@
   color: var(
     --email-address-chip-space-color,
     var(--mat-sys-on-surface-variant, light-dark(#444746, #c4c7c5))
-  );
-}
-
-// ── copied: a hold put the address on the clipboard ─────────────────────
-// Said for a moment in the primary colour, on the pill's tinted surface.
-:host([data-copied]) {
-  color: var(
-    --email-address-chip-copied-color,
-    var(--mat-sys-on-primary-container, light-dark(#041e49, #d3e3fd))
-  );
-}
-
-:host([data-copied][data-inline]) {
-  color: var(
-    --email-address-chip-copied-color,
-    var(--mat-sys-primary, light-dark(#0b57d0, #a8c7fa))
-  );
-}
-
-:host([data-copied])::before {
-  background-color: var(
-    --email-address-chip-copied-background,
-    var(--mat-sys-primary-container, light-dark(#d3e3fd, #0842a0))
   );
 }
 
@@ -282,8 +263,8 @@
   cursor: grab;
 }
 
-// ── note, status: spoken, not shown ─────────────────────────────────────
-:host :where([data-slot='note'], [data-slot='status']) {
+// ── note: spoken, not shown ─────────────────────────────────────────────
+:host :where([data-slot='note']) {
   position: absolute;
   width: 1px;
   height: 1px;

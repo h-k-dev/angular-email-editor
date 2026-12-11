@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ADDRESS_DRAG_TYPE, AddressChip } from './address-chip';
+import { AddressChip } from './address-chip';
+import { ADDRESS_DRAG_TYPE } from './address-chip.drag';
 import { AddressChipRemove } from './address-chip.slots';
 
 @Component({
@@ -139,11 +140,21 @@ describe('AddressChip', () => {
     await wait(40);
     expect(written).toEqual(['Ada Lovelace <ada@example.com>']);
     await fixture.whenStable();
-    expect(chip.getAttribute('data-copied')).toBe('true');
-    expect(chip.querySelector('[data-slot=status]')?.textContent?.trim()).toBe(
+    // The chip keeps its look; the copy is shown and said once for the page.
+    expect(chip.hasAttribute('data-copied')).toBe(false);
+    expect(document.querySelector('[data-email-announcer]')?.textContent).toBe(
       'Copied Ada Lovelace <ada@example.com>',
     );
     expect(host.copies).toEqual(['Ada Lovelace <ada@example.com>']);
+    // The menu of the press that copied — a phone's comes late — stays away;
+    // the next press starts clean.
+    const late = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    name().dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(true);
+    pointer(name(), 'pointerdown', { button: 2 });
+    const next = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    name().dispatchEvent(next);
+    expect(next.defaultPrevented).toBe(false);
 
     // A clipboard that refuses — an unfocused document — falls back to the
     // copy command.
@@ -297,14 +308,14 @@ describe('AddressChip drag', () => {
     expect(store.size).toBe(0);
   });
 
-  it('says what a list asks it to, for a moment, in its status slot', async () => {
+  it('says a copy a list made itself through the page’s announcer, and emits it', async () => {
     const instance = fixture.debugElement.children[0].componentInstance as AddressChip;
-    instance.announce('Moved to Cc: Ada Lovelace <ada@example.com>');
+    instance.showCopied();
     await fixture.whenStable();
-    expect(chip.querySelector('[data-slot=status]')?.textContent?.trim()).toBe(
-      'Moved to Cc: Ada Lovelace <ada@example.com>',
+    expect(document.querySelector('[data-email-announcer]')?.textContent).toBe(
+      'Copied Ada Lovelace <ada@example.com>',
     );
-    expect(chip.hasAttribute('data-copied')).toBe(false);
+    expect(chip.querySelector('[data-slot=status]')).toBeNull();
   });
 });
 

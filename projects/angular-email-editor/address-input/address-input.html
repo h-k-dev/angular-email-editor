@@ -32,13 +32,13 @@
       (copied)="onChipCopied($event)"
       (click)="onChipClick($event, $index, field)"
       (dblclick)="onChipDblclick($event, address, field)"
-      (dragstart)="onChipDragstart(address)"
+      (dragstart)="drop.start(address)"
       (dragend)="onChipDragend()"
     ></li>
   }
   <!-- Where a drag over the control would land: a line between entries,
      drawn on top and out of the flow — nothing moves under the pointer. -->
-  @if (dropMarker(); as marker) {
+  @if (drop.marker(); as marker) {
     <li
       data-slot="drop-marker"
       aria-hidden="true"

@@ -53,6 +53,5 @@ export class AddressChipPlayground {
 
   protected readonly actions: readonly PlaygroundAction[] = [
     { name: 'showCopied()', run: () => this.chip().showCopied() },
-    { name: "announce('Moved')", run: () => this.chip().announce('Moved') },
   ];
 }

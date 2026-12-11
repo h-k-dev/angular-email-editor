@@ -73,8 +73,8 @@ describe('AddressInput clipboard', () => {
     expect(event.defaultPrevented).toBe(true);
     expect(data.getData('text/plain')).toBe('Grace Hopper <grace@example.com>');
     expect(data.getData(ADDRESS_DRAG_TYPE)).toBe('Grace Hopper <grace@example.com>');
-    expect(chip(0, 1).getAttribute('data-copied')).toBe('true');
-    expect(chip(0, 1).querySelector('[data-slot=status]')?.textContent?.trim()).toBe(
+    expect(chip(0, 1).hasAttribute('data-copied')).toBe(false);
+    expect(document.querySelector('[data-email-announcer]')?.textContent).toBe(
       'Copied Grace Hopper <grace@example.com>',
     );
     expect(host.to()).toEqual(['ada@example.com', 'Grace Hopper <grace@example.com>']);

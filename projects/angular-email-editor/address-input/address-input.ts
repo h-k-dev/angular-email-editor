@@ -1,8 +1,7 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   ElementRef,
-  Injector,
-  afterNextRender,
   inject,
 
   // Signals
@@ -18,44 +17,30 @@ import {
   viewChildren,
 } from '@angular/core';
 import type { FormValueControl } from '@angular/forms/signals';
-import { ADDRESS_RULES, addressKey, isMailbox, isPending, separatesAt } from '@h-k-dev/angular-email-editor/address';
+import { ADDRESS_RULES, addressKey } from '@h-k-dev/angular-email-editor/address';
+import { EMAIL_ANNOUNCER } from '@h-k-dev/angular-email-editor/announcer';
+import { AddressChip, AddressChipRemove } from '@h-k-dev/angular-email-editor/address-chip';
 import {
-  ADDRESS_DRAG_TYPE,
-  AddressChip,
-  AddressChipRemove,
-} from '@h-k-dev/angular-email-editor/address-chip';
-import { NgTemplateOutlet } from '@angular/common';
-import { AddressDragGroup } from './address-drag-group';
+  handleAddressClipboard,
+  handleAddressPaste,
+  recordCopiedAddress,
+} from './address-input.clipboard';
+import { AddressDrop, AddressDropTarget } from './address-input.drop';
+import type { AddressInputHost } from './address-input.host';
+import { handleAddressInputKeydown } from './address-input.keys';
 import { AddressInputLabel } from './address-input.slots';
+import {
+  acceptsAddress,
+  draftStart,
+  insertAddresses,
+  partitionTokens,
+  reorderAddress,
+  sameList,
+  settleAddresses,
+  trailingMalformed,
+} from './address-list.transform';
 
 let nextId = 0;
-
-/** Where a drag over an input would land — the index in its list — and the
-    line drawn there, in the chip list's own coordinates. */
-interface DropMarker {
-  index: number;
-  x: number;
-  y: number;
-  height: number;
-}
-
-/** The chip drag in flight from an address input on this page: where it
-    came from, and whether an address input took it as a move. The drag
-    data can't be read until the drop, and `dropEffect` at the drag's end is
-    not to be trusted (WebKit reports `all`): this is how a target refuses
-    a duplicate before the drop and how the source learns to let go. */
-let drag: {
-  source: AddressInput;
-  group: AddressDragGroup | null;
-  address: string;
-  moved: boolean;
-} | null = null;
-
-/** The entry a chip on this page last put on the clipboard — by a hold, by
-    Ctrl+C or by Ctrl+X. A hold writes plain text only (the async clipboard
-    takes no type of ours), so a paste of exactly this text is known to be a
-    chip's, and comes back as one. */
-let clipboardEntry: string | null = null;
 
 /**
  * An address field the way Gmail's works: committed addresses as chips,
@@ -169,7 +154,7 @@ let clipboardEntry: string | null = null;
  * dropped from elsewhere is a paste — the addresses become chips, the rest
  * is left typed.
  * `moveTo()` is the same move for the keyboard — a host's "Move to Cc" —
- * and the moved chip says so (`movedLabel`). A touch is never a drag: on
+ * and the move is said (`movedLabel`). A touch is never a drag: on
  * a phone the press is the chip's hold-to-copy. `allowDrag` turns it off;
  * a disabled or read-only input is neither source nor target.
  *
@@ -191,22 +176,18 @@ let clipboardEntry: string | null = null;
   imports: [AddressChip, NgTemplateOutlet],
   templateUrl: './address-input.html',
   styleUrl: './address-input.scss',
+  hostDirectives: [AddressDropTarget],
   host: {
     '[attr.aria-disabled]': 'disabled() || null',
     '[attr.data-invalid]': 'flagged() || null',
     '[attr.data-full]': 'full() || null',
     '[attr.data-focused]': 'focused() || null',
-    '[attr.data-dropping]': 'dropping() || null',
     '[attr.data-flush]': 'flush() || null',
     '(pointerdown)': 'onPointerdown($event)',
     '(mousedown)': 'keepCaret($event)',
     '(click)': 'focus()',
     '(focusin)': 'onFocusin()',
     '(focusout)': 'onFocusout($event)',
-    '(dragenter)': 'onDragover($event)',
-    '(dragover)': 'onDragover($event)',
-    '(dragleave)': 'onDragleave($event)',
-    '(drop)': 'onDrop($event)',
   },
 })
 export class AddressInput implements FormValueControl<string[]> {
@@ -267,11 +248,7 @@ export class AddressInput implements FormValueControl<string[]> {
   readonly allowDrag = input(true, { transform: booleanAttribute });
 
   /** The addresses keep one start edge, text or chips: each pill hangs its
-      start padding outside its box (the chip's `flush`), so its text stands
-      where the line of text stood and nothing laid out moves — not the
-      addresses, not the entry and its placeholder. The first pill's surface
-      reaches past the control's start, into the row's inset, which must have
-      the room. For a control whose label is outside it (or none);
+      start padding outside its box (the chip's `flush`). Reflected as
       `data-flush` on the host. */
   readonly flush = input(false, { transform: booleanAttribute });
 
@@ -291,9 +268,7 @@ export class AddressInput implements FormValueControl<string[]> {
 
   /** The user is done with the list: focus left the input and the list is
       not what it was when focus came in, or a drag moved a chip in or out
-      while focus was elsewhere. Carries the list. Never for a value set
-      from outside, and never per chip while the user is still in the row —
-      the moment for a host that saves a row as soon as it is left. */
+      while focus was elsewhere. Carries the list. */
   readonly savedModelChange = output<string[]>();
 
   /** The list as it was when focus came in — what a leave compares with. */
@@ -324,24 +299,19 @@ export class AddressInput implements FormValueControl<string[]> {
   protected readonly chipList = viewChild.required<ElementRef<HTMLElement>>('chipList');
 
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly #injector = inject(Injector);
 
   /** The address rule in force — ours, or the host's (`provideAddressRules`):
       how typing splits, what is an address, what is one recipient. */
   readonly #rules = inject(ADDRESS_RULES);
-  /** What becomes a chip: a well-formed mailbox, or a placeholder a
-      template fills in later. Everything else is a typo to hand back. */
-  #accepts = (raw: string) => isMailbox(raw, this.#rules) || isPending(raw, this.#rules);
-  #key = (raw: string) => addressKey(raw, this.#rules);
-  /** The list has this address already — in any case, under any name. */
-  #holds = (raw: string) => this.#keys().has(this.#key(raw));
+
+  /** Where a move is said: one place for the page. */
+  readonly #announcer = inject(EMAIL_ANNOUNCER);
+  readonly #key = (raw: string) => addressKey(raw, this.#rules);
   /** The list's addresses by key, parsed once a change — not on every
       `dragover`. */
   readonly #keys = computed(() => new Set(this.value().map(this.#key)));
-
-  /** The chips this input trades with: those of the nearest
-      `emailAddressDragGroup`, or of every input in none. */
-  readonly #group = inject(AddressDragGroup, { optional: true });
+  /** The list has this address already — in any case, under any name. */
+  readonly #holds = (raw: string) => this.#keys().has(this.#key(raw));
 
   readonly #focused = signal(false);
 
@@ -389,24 +359,18 @@ export class AddressInput implements FormValueControl<string[]> {
     return index !== null && index < this.value().length ? this.chipIdPrefix + index : null;
   });
 
-
   /** The cap is reached: a further address is refused. */
   readonly full = computed(() => this.value().length >= this.limit());
 
   /** The malformed addresses at the end of the list — what focus hands back
       to the input. */
-  readonly #trailingMalformed = computed(() => {
-    const value = this.value();
-    let start = value.length;
-    while (start > 0 && !this.#accepts(value[start - 1])) start--;
-    return value.slice(start);
-  });
+  readonly #trailingMalformed = computed(() => trailingMalformed(this.value(), this.#rules));
 
   /** Where the draft starts in the list: the trailing malformed entries are
       the typing the row was left with — what focus hands back to the input
       — and no chip is placed among or after them. A drop, or `moveTo()`,
       lands before. */
-  readonly #draftStart = computed(() => this.value().length - this.#trailingMalformed().length);
+  readonly #draftStart = computed(() => draftStart(this.value(), this.#rules));
 
   /** Nothing may change: disabled or read-only. Chips lose their remove
       button, the input is out of play. */
@@ -415,27 +379,14 @@ export class AddressInput implements FormValueControl<string[]> {
   /** Chips can be dragged out of the list, and dropped into it. */
   protected readonly canDrag = computed(() => this.allowDrag() && !this.locked());
 
-  /** Where a drag over the input would land: the index in the list, and
-      the line drawn there — in the chip list's own coordinates. Null while
-      no drag the input would take is over it. Drawn on top, out of the
-      flow, so nothing moves under the pointer. */
-  protected readonly dropMarker = signal<DropMarker | null>(null, {
-    // A drag sends `dragover` every few dozen milliseconds, moving or not:
-    // the same place again is no change, and renders nothing.
-    equal: (a, b) =>
-      a === b ||
-      (!!a && !!b && a.index === b.index && a.x === b.x && a.y === b.y && a.height === b.height),
-  });
-
-  /** A drag the input would take is over it. */
-  protected readonly dropping = computed(() => this.dropMarker() !== null);
-
   /** The press under way is a mouse's (or a pen's) on a draggable chip:
       its default has to stay, or the browser never starts the drag. */
   #dragPress = false;
 
   /** Invalid *and* touched — the moment the state becomes the user's business. */
   protected readonly flagged = computed(() => this.invalid() && this.touched());
+
+  // ── public commands ───────────────────────────────────────────────────
 
   /** Splits a run into addresses and adds the new ones to the end of the
       list, up to `limit`. Duplicates — by address, case-insensitively —
@@ -452,8 +403,9 @@ export class AddressInput implements FormValueControl<string[]> {
   remove(address: string | null = this.current()): void {
     if (this.locked() || address === null) return;
     this.active.set(null);
-    const index = this.value().indexOf(address);
-    if (index < 0) return;
+
+    if (!this.value().includes(address)) return;
+
     this.value.update((current) => current.filter((a) => a !== address));
   }
 
@@ -489,11 +441,13 @@ export class AddressInput implements FormValueControl<string[]> {
       does every chip that is not an address — but `keep`, the one about to
       be edited. */
   #endPending(input: HTMLInputElement, keep?: string): void {
-    this.#insert(this.#rules.split(input.value).filter((token) => this.#accepts(token)));
+    this.#insert(partitionTokens(input.value, this.#rules).accepted);
     this.#write(input, '');
     this.refused.set(false);
     const value = this.value();
-    const kept = value.filter((address) => this.#accepts(address) || address === keep);
+    const kept = value.filter(
+      (address) => acceptsAddress(address, this.#rules) || address === keep,
+    );
     if (kept.length !== value.length) this.value.set(kept);
   }
 
@@ -504,6 +458,49 @@ export class AddressInput implements FormValueControl<string[]> {
     if (this.locked()) return;
     this.field().nativeElement.focus();
   }
+
+  /** Copies a chip's address — the picked one by default — to the
+      clipboard, as a hold on the chip does; the copy is shown and said.
+      Resolves to whether the copy went. */
+  async copy(address: string | null = this.current()): Promise<boolean> {
+    const chip = this.chips().find((candidate) => candidate.address() === address);
+    return chip ? chip.copy() : false;
+  }
+
+  /** Moves a chip — the picked one by default — to another address input:
+      the keyboard's way to do what a drag does, for a host's own "Move to
+      Cc". The target takes it as it is, to the end of its list — before
+      a draft the row was left with — and it
+      leaves this one; both are touched, and the move is said
+      (`movedLabel`). One the target already holds is absorbed: it leaves
+      here, and the target keeps its own entry. A full target, or either
+      input locked, moves nothing. Returns whether it moved. */
+  moveTo(target: AddressInput, address: string | null = this.current()): boolean {
+    if (address === null || target === this || this.locked() || target.locked()) return false;
+    if (!this.value().includes(address)) return false;
+
+    if (!target.#holds(address) && !target.#insert([address], target.#draftStart()).length) {
+      return false;
+    }
+
+    this.remove(address);
+    this.touch.emit();
+    target.touch.emit();
+    this.#changedAway();
+    target.#changedAway();
+    target.#announceMoved(address);
+
+    return true;
+  }
+
+  /** A chip arrived by a move — or an entry absorbed it: said, once for
+      the page, through the library's announcer. Nothing to see: the chip
+      is where it was put. */
+  #announceMoved(address: string): void {
+    this.#announcer.say(`${this.movedLabel()} ${address}`);
+  }
+
+  // ── pointer & chip selection ──────────────────────────────────────────
 
   /** A press anywhere on the control is the input's from that moment: it
       takes focus at the press, not at the click after the release — so a
@@ -554,254 +551,110 @@ export class AddressInput implements FormValueControl<string[]> {
     this.edit(address, input);
   }
 
-  /** Copies a chip's address — the picked one by default — to the
-      clipboard, as a hold on the chip does; the chip shows and says so.
-      Resolves to whether the copy went. */
-  async copy(address: string | null = this.current()): Promise<boolean> {
-    const chip = this.chips().find((candidate) => candidate.address() === address);
-    return chip ? chip.copy() : false;
-  }
-
-  /** Moves a chip — the picked one by default — to another address input:
-      the keyboard's way to do what a drag does, for a host's own "Move to
-      Cc". The target takes it as it is, to the end of its list — before
-      a draft the row was left with — and it
-      leaves this one; both are touched, and the moved chip says so
-      (`movedLabel`). One the target already holds is absorbed: it leaves
-      here, and the target keeps its own entry. A full target, or either
-      input locked, moves nothing. Returns whether it moved. */
-  moveTo(target: AddressInput, address: string | null = this.current()): boolean {
-    if (address === null || target === this || this.locked() || target.locked()) return false;
-    if (!this.value().includes(address)) return false;
-    if (!target.#holds(address) && !target.#insert([address], target.#draftStart()).length) {
-      return false;
-    }
-    this.remove(address);
-    this.touch.emit();
-    target.touch.emit();
-    this.#changedAway();
-    target.#changedAway();
-    target.#announceMoved(address);
-    return true;
-  }
-
-  /** The chip that arrived by a move — or the entry that absorbed it —
-      says so, once it is drawn. */
-  #announceMoved(address: string): void {
-    const key = this.#key(address);
-    afterNextRender(
-      () =>
-        this.chips()
-          .find((chip) => this.#key(chip.address()) === key)
-          ?.announce(`${this.movedLabel()} ${address}`),
-      { injector: this.#injector },
-    );
-  }
-
-  // ── drag and drop ─────────────────────────────────────────────────────
-
-  /** A chip of this list started a drag: remember it, so a target on the
-      page can judge the drop before it happens and tell this list to let
-      go after. */
-  protected onChipDragstart(address: string): void {
-    drag = this.canDrag() ? { source: this, group: this.#group, address, moved: false } : null;
-  }
-
-  /** The drag ended: if an address input took the chip as a move, it
-      leaves — through `remove()`, as the × takes it — and the field is
-      touched. The press parked focus on the list; the caret comes back. */
-  protected onChipDragend(): void {
-    const ended = drag;
-    drag = null;
-    if (ended?.source === this && ended.moved) {
-      this.remove(ended.address);
-      this.touch.emit();
-      this.#changedAway();
-    }
-    if (document.activeElement === this.chipList().nativeElement) this.focus();
-  }
-
-  /** What a drop here would be: `move` or `copy` for a drag the input
-      takes, `none` for one it refuses — said, so the text input inside
-      can't take the text in its place — and null for a drag that isn't an
-      address (files: the page's drop zone's), left to the page. A chip is
-      taken only from another input of the same group, while this page's
-      drag is in flight — a chip from anywhere else is refused. */
-  #dropEffect(event: DragEvent): 'move' | 'copy' | 'none' | null {
-    const types = event.dataTransfer?.types ?? [];
-    const chip = types.includes(ADDRESS_DRAG_TYPE);
-    if (!chip && !types.includes('text/plain')) return null;
-    if (!this.canDrag()) return chip ? 'none' : null;
-    if (!chip) return this.full() ? 'none' : 'copy';
-    const from = drag;
-    if (!from || from.group !== this.#group) return 'none';
-    const copy = event.altKey || event.ctrlKey;
-    // Its own list: a move is a reorder; a copy would add nothing.
-    if (from.source === this) return copy ? 'none' : 'move';
-    // Held already: a move is absorbed, even into a full list; a copy is
-    // nothing.
-    if (this.#holds(from.address)) return copy ? 'none' : 'move';
-    if (this.full()) return 'none';
-    return copy ? 'copy' : 'move';
-  }
-
-  protected onDragover(event: DragEvent): void {
-    const effect = this.#dropEffect(event);
-    if (effect === null) return;
-    event.preventDefault();
-    event.dataTransfer!.dropEffect = effect;
-    const marker = effect === 'none' ? null : this.#dropAt(event);
-    this.dropMarker.set(marker && this.#inPlace(marker.index) ? null : marker);
-  }
-
-  /** A drop at this index would leave the dragged chip where it is: right
-      before or right after itself, in its own list. No line there. */
-  #inPlace(index: number): boolean {
-    if (drag?.source !== this) return false;
-    const at = this.value().indexOf(drag.address);
-    return index === at || index === at + 1;
-  }
-
-  /** Moves a chip of the list to stand before the entry at `at` (the end,
-      past the last). True when it moved — not when it would stay put. */
-  #reorder(address: string, at: number): boolean {
-    const from = this.value().indexOf(address);
-    if (from < 0 || at < 0 || at > this.value().length || at === from || at === from + 1) {
-      return false;
-    }
-    const to = at > from ? at - 1 : at;
-    this.value.update((current) => {
-      const next = current.filter((held) => held !== address);
-      next.splice(to, 0, address);
-      return next;
-    });
-    return true;
-  }
-
-  /** Where a drop at the pointer lands, in reading order: before the first
-      entry that starts after the pointer — on a later line, or on its line
-      past the pointer's side of the entry's middle — else at the end. And
-      the line that says so: midway between two entries on one line, or
-      just outside the entry at a line's start or end. */
-  #dropAt(event: DragEvent): DropMarker {
-    const list = this.chipList().nativeElement;
-    const box = list.getBoundingClientRect();
-    const rtl = getComputedStyle(list).direction === 'rtl';
-    const x = event.clientX ?? 0;
-    const y = event.clientY ?? 0;
-    const chips = [...list.querySelectorAll(':scope > [email-address-chip]')];
-    // Only the chips before the draft are places; the draft is not.
-    const rects = chips.slice(0, this.#draftStart()).map((chip) => chip.getBoundingClientRect());
-    let index = rects.findIndex(
-      (r) =>
-        y < r.top || (y <= r.bottom && (rtl ? x > r.left + r.width / 2 : x < r.left + r.width / 2)),
-    );
-    if (index < 0) index = rects.length;
-    // A flush chip's surface starts before its box (`flush`): the places
-    // are measured off what is seen.
-    const hang = chips[0]
-      ? Math.max(0, -parseFloat(getComputedStyle(chips[0], '::before').insetInlineStart) || 0)
-      : 0;
-    const start = (r: DOMRect) => (rtl ? r.right + hang : r.left - hang);
-    const end = (r: DOMRect) => (rtl ? r.left : r.right);
-    // At a line's start or end the line stands a gap off the entry, as Gmail's does.
-    const out = rtl ? 4 : -4;
-    const at = rects[index];
-    const before = rects[index - 1];
-    let line: { x: number; top: number; height: number };
-    if (at && before && Math.abs(before.top - at.top) < 1) {
-      line = { x: (end(before) + start(at)) / 2, top: at.top, height: at.height };
-    } else if (at) {
-      line = { x: start(at) + out, top: at.top, height: at.height };
-    } else if (before) {
-      line = { x: end(before) - out, top: before.top, height: before.height };
-    } else {
-      // No chip yet: at the start — of the draft, if the row was left with one.
-      const first = (chips[0] ?? list.querySelector('[data-slot=entry]')!).getBoundingClientRect();
-      line = { x: start(first) + (chips[0] ? out : 0), top: first.top, height: first.height };
-    }
-    return { index, x: line.x - box.left, y: line.top - box.top, height: line.height };
-  }
-
-  /** Leaving for somewhere outside the control: the drag is no longer over
-      it. (A leave with nowhere named — some engines — ends it too; the
-      next `dragover` inside brings it back.) */
-  protected onDragleave(event: DragEvent): void {
-    const to = event.relatedTarget as Node | null;
-    if (!to || !this.#host.nativeElement.contains(to)) this.dropMarker.set(null);
-  }
-
-  /** The drop: a chip is committed as it was; plain text from elsewhere is
-      a paste — its addresses become chips, the rest joins the typing. What
-      was typed stays. A chip the list holds already is absorbed by a move:
-      nothing is added, and the source lets it go. Nothing added otherwise
-      (the limit) is no drop: the source keeps its chip. */
-  protected onDrop(event: DragEvent): void {
-    const effect = this.#dropEffect(event);
-    this.dropMarker.set(null);
-    if (effect === null) return;
-    event.preventDefault();
-    const before = this.value();
-    const wasFocused = this.#focused();
-    const transfer = event.dataTransfer!;
-    if (effect === 'none') {
-      transfer.dropEffect = 'none';
-      return;
-    }
-    const entry = transfer.getData(ADDRESS_DRAG_TYPE);
-    const { index } = this.#dropAt(event);
-    let changed: boolean;
-    if (entry && drag?.source === this) {
-      // Its own chip: a reorder. The source is this list; nothing leaves.
-      changed = this.#reorder(entry, index);
-      if (changed) this.active.set(null);
-    } else if (entry) {
-      const absorbed = effect === 'move' && this.#holds(entry);
-      changed = absorbed || this.#insert([entry], index).length > 0;
-      if (changed && drag?.address === entry) {
-        drag.moved = effect === 'move';
-        if (drag.moved) this.#announceMoved(entry);
-      }
-    } else {
-      const tokens = this.#rules.split(transfer.getData('text/plain'));
-      changed =
-        this.#insert(
-          tokens.filter((token) => this.#accepts(token)),
-          index,
-        ).length > 0;
-      const rest = tokens.filter((token) => !this.#accepts(token));
-      if (rest.length) {
-        const input = this.field().nativeElement;
-        this.#write(input, [input.value, ...rest].filter(Boolean).join(', '));
-        this.refused.set(true);
-        input.focus();
-        changed = true;
-      }
-    }
-    if (!changed) {
-      transfer.dropEffect = 'none';
-      return;
-    }
-    this.touch.emit();
-    // A drop that hands words back to the typing takes focus: the leave
-    // says it then, measured from before the drop.
-    if (!wasFocused && this.#focused()) this.#enteredWith = before;
-    this.#changedAway();
-  }
-
   /** Picking a chip is being done with the typing: the addresses in it
       become chips first, as Enter would make them, and what is not an
       address stays behind, flagged. */
   #pick(index: number, input: HTMLInputElement): void {
     const address = this.value()[index];
+
     this.#settle(input, input.value);
     this.active.set(address === undefined ? null : this.value().indexOf(address));
   }
 
-  protected onFocusin(): void {
-    if (!this.#focused()) this.#enteredWith = this.value();
-    this.#focused.set(true);
+  // ── drag and drop ─────────────────────────────────────────────────────
+
+  /** The drop target the control wears: it judges a drag over the control,
+      says where the drop would land, and hands the drop to this list. */
+  protected readonly drop = inject(AddressDropTarget).connect({
+    canDrag: this.canDrag,
+    full: this.full,
+    holds: this.#holds,
+    indexOf: (address) => this.value().indexOf(address),
+    places: this.#draftStart,
+    take: (drop) => this.#takeDrop(drop),
+    arrived: (address) => this.#announceMoved(address),
+  });
+
+  /** The drag ended: if an address input took the chip as a move, it
+      leaves — through `remove()`, as the × takes it — and the field is
+      touched. The press parked focus on the list; the caret comes back. */
+  protected onChipDragend(): void {
+    const moved = this.drop.end();
+    if (moved !== null) {
+      this.remove(moved);
+      this.touch.emit();
+      this.#changedAway();
+    }
+
+    if (document.activeElement === this.chipList().nativeElement) this.focus();
   }
+
+  /** Carries a drop out: a chip is committed as it was — its own, moved
+      to its new place; plain text from elsewhere is a paste — its
+      addresses become chips, the rest joins the typing. What was typed
+      stays. A chip the list holds already is absorbed by a move: nothing
+      is added. True when the list changed. */
+  #takeDrop({ entry, text, index, own, move }: AddressDrop): boolean {
+    const before = this.value();
+    const wasFocused = this.#focused();
+    let changed: boolean;
+    if (entry && own) {
+      // Its own chip: a reorder. The source is this list; nothing leaves.
+      changed = this.#reorder(entry, index);
+      if (changed) this.active.set(null);
+    } else if (entry) {
+      changed = (move && this.#holds(entry)) || this.#insert([entry], index).length > 0;
+    } else {
+      const { accepted, rejected } = partitionTokens(text, this.#rules);
+
+      changed = this.#insert(accepted, index).length > 0;
+
+      if (rejected.length) {
+        const input = this.field().nativeElement;
+
+        this.#write(input, [input.value, ...rejected].filter(Boolean).join(', '));
+        this.refused.set(true);
+        input.focus();
+        changed = true;
+      }
+    }
+
+    if (!changed) return false;
+
+    this.touch.emit();
+    // A drop that hands words back to the typing takes focus: the leave
+    // says it then, measured from before the drop.
+    if (!wasFocused && this.#focused()) this.#enteredWith = before;
+    this.#changedAway();
+
+    return true;
+  }
+
+  // ── keyboard & clipboard ──────────────────────────────────────────────
+
+  /** What the keyboard and clipboard behaviours work on: this list,
+      through its own private members. */
+  readonly #behaviourHost: AddressInputHost = {
+    rules: this.#rules,
+    value: this.value,
+    locked: this.locked,
+    active: this.active,
+    setActive: (index) => this.active.set(index),
+    current: this.current,
+    draftStart: this.#draftStart,
+    insert: (incoming, at) => this.#insert(incoming, at),
+    settle: (input, raw) => this.#settle(input, raw),
+    reorder: (address, at) => this.#reorder(address, at),
+    edit: (address, input) => this.edit(address, input),
+    remove: (address) => this.remove(address),
+    write: (input, text) => this.#write(input, text),
+    setRefused: (refused) => this.refused.set(refused),
+    showCopied: (address) =>
+      this.chips()
+        .find((chip) => chip.address() === address)
+        ?.showCopied(),
+    touch: () => this.touch.emit(),
+  };
 
   protected onInput(input: HTMLInputElement): void {
     this.#text.set(input.value);
@@ -810,173 +663,28 @@ export class AddressInput implements FormValueControl<string[]> {
   }
 
   protected onKeydown(event: KeyboardEvent, input: HTMLInputElement): void {
-    // An IME's own Enter picks its candidate; nothing here may act on it.
-    if (event.isComposing) return;
-    const active = this.active();
-    if (active !== null && this.#onActiveKey(event, active, input)) return;
-    switch (event.key) {
-      case 'ArrowLeft': {
-        // From the start of the typing, ← reaches the last chip — the
-        // typing becoming chips first, when it holds an address.
-        if (input.selectionStart !== 0 || input.selectionEnd !== 0 || this.locked()) return;
-        const typed = this.#rules.split(input.value).some((token) => this.#accepts(token));
-        if (typed) this.#settle(input, input.value);
-        const last = this.value().length - 1;
-        if (typed || last >= 0) event.preventDefault();
-        if (last >= 0) this.active.set(last);
-        return;
-      }
-      case ',':
-      case ';':
-        // Inside a quoted name or angle brackets the character is the
-        // mailbox's own: `"Lovelace, Ada"`.
-        if (!separatesAt(input.value, input.selectionStart ?? input.value.length)) return;
-        event.preventDefault();
-        this.#settle(input, input.value);
-        return;
-      case 'Enter':
-        // Swallowed even with nothing typed: Enter in an address row must
-        // never submit the form around it. The subject line is where Enter
-        // sends.
-        event.preventDefault();
-        this.#settle(input, input.value);
-        return;
-      case 'Tab':
-        // Tab on an address commits it and keeps the caret here, ready for
-        // the next one — the list is not left until there is nothing more
-        // to commit. Tab on nothing, on a typo, or backwards leaves the
-        // field as ever, and leaving commits and flags what was typed.
-        if (event.shiftKey || !this.#rules.split(input.value).some((token) => this.#accepts(token))) {
-          return;
-        }
-        event.preventDefault();
-        this.#settle(input, input.value);
-        return;
-      case 'Backspace': {
-        // On nothing typed, the last chip comes back to be edited — the one
-        // pending edit.
-        if (input.value) return;
-        const previous = this.value().at(-1);
-        if (previous === undefined || this.locked()) return;
-        event.preventDefault();
-        this.edit(previous, input);
-        return;
-      }
-    }
+    handleAddressInputKeydown(event, input, this.#behaviourHost);
   }
 
-  /** The keys that act on the highlighted chip. True when one did. The
-      arrows walk the chips: ← stops at the first, → past the last returns
-      to the caret. */
-  #onActiveKey(event: KeyboardEvent, active: number, input: HTMLInputElement): boolean {
-    const chips = this.value();
-    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-      // Alt+← / Alt+→ move the chip a place — the drag's reorder, by key.
-      // At either end there is nowhere to go, and the key is still the
-      // chip's: it never walks the highlight instead.
-      if (this.locked()) return false;
-      const address = chips[active];
-      if (this.#reorder(address, event.key === 'ArrowLeft' ? active - 1 : active + 2)) {
-        this.active.set(this.value().indexOf(address));
-        this.touch.emit();
-      }
-      event.preventDefault();
-      return true;
-    }
-    switch (event.key) {
-      case 'ArrowLeft':
-        this.active.set(Math.max(0, active - 1));
-        break;
-      case 'ArrowRight':
-        if (active + 1 < chips.length) {
-          this.active.set(active + 1);
-        } else {
-          this.active.set(null);
-          input.setSelectionRange(0, 0);
-        }
-        break;
-      case 'Escape':
-        this.active.set(null);
-        break;
-      case 'Enter':
-      case 'F2':
-        this.edit(chips[active], input);
-        break;
-      case 'Backspace':
-      case 'Delete':
-        if (this.locked()) return false;
-        this.remove(chips[active]);
-        break;
-      default:
-        return false;
-    }
-    event.preventDefault();
-    return true;
-  }
-
-  /** A paste of several addresses: the addresses become chips, the rest
-      joins what the input already holds. A single token is left to the
-      input, so a name with spaces can still be edited before it commits —
-      but a chip's own copy (Ctrl+C, Ctrl+X, a hold) comes back as a chip,
-      as it was. With a chip picked, what is pasted goes right after it. */
   protected onPaste(event: ClipboardEvent, input: HTMLInputElement): void {
-    if (this.locked()) return;
-    const data = event.clipboardData;
-    const text = data?.getData('text') ?? '';
-    const chip = [...(data?.types ?? [])].includes(ADDRESS_DRAG_TYPE);
-    const entry =
-      (chip && data!.getData(ADDRESS_DRAG_TYPE)) || (text === clipboardEntry ? text : '');
-    const active = this.active();
-    const at = active === null ? this.#draftStart() : active + 1;
-    if (entry) {
-      event.preventDefault();
-      this.#insert([entry], at);
-      this.active.set(null);
-      return;
-    }
-    const tokens = this.#rules.split(text);
-    if (tokens.length < 2 && active === null) return;
-    event.preventDefault();
-    if (active === null) {
-      this.#settle(input, `${input.value}, ${text}`);
-      return;
-    }
-    const addresses = tokens.filter((token) => this.#accepts(token));
-    this.#insert(addresses, at);
-    const rest = tokens.filter((token) => !this.#accepts(token));
-    if (rest.length) {
-      this.#write(input, [input.value, ...rest].filter(Boolean).join(', '));
-      this.refused.set(true);
-    }
-    this.active.set(null);
+    handleAddressPaste(event, input, this.#behaviourHost);
   }
 
-  /** Ctrl+C or Ctrl+X (Cmd on a Mac, or the Edit menu) with a chip picked
-      and no text selected: the chip goes on the clipboard — its header
-      form, as text and as the library's own type, so a paste into an
-      address input brings it back as a chip — and shows and says so, as a
-      hold does. A cut then removes it, as the × would. */
   protected onClipboard(event: ClipboardEvent, input: HTMLInputElement, cut: boolean): void {
-    const address = this.current();
-    const data = event.clipboardData;
-    if (address === null || !data || input.selectionStart !== input.selectionEnd) return;
-    if (cut && this.locked()) return;
-    event.preventDefault();
-    data.setData('text/plain', address);
-    data.setData(ADDRESS_DRAG_TYPE, address);
-    clipboardEntry = address;
-    if (cut) {
-      this.remove(address);
-      return;
-    }
-    this.chips()
-      .find((chip) => chip.address() === address)
-      ?.showCopied();
+    handleAddressClipboard(event, input, cut, this.#behaviourHost);
   }
 
   /** A chip's hold copied it: remembered, so a paste of it is a chip. */
   protected onChipCopied(address: string): void {
-    clipboardEntry = address;
+    recordCopiedAddress(address);
+  }
+
+  // ── focus lifecycle ───────────────────────────────────────────────────
+
+  protected onFocusin(): void {
+    if (!this.#focused()) this.#enteredWith = this.value();
+
+    this.#focused.set(true);
   }
 
   /** Focus arrived in the input: the typos at the end of the list come back
@@ -1005,9 +713,10 @@ export class AddressInput implements FormValueControl<string[]> {
   }
 
   #leave(input: HTMLInputElement): void {
-    const tokens = this.#rules.split(input.value);
-    this.#insert(tokens.filter((token) => this.#accepts(token)));
-    this.#insert(tokens.filter((token) => !this.#accepts(token)));
+    const { accepted, rejected } = partitionTokens(input.value, this.#rules);
+
+    this.#insert(accepted);
+    this.#insert(rejected);
     this.#write(input, '');
     this.refused.set(false);
     this.touch.emit();
@@ -1023,7 +732,10 @@ export class AddressInput implements FormValueControl<string[]> {
     // What was typed is committed by now: the list as the user left it.
     const entered = this.#enteredWith;
     this.#enteredWith = null;
-    if (entered !== null && !sameList(entered, this.value())) this.savedModelChange.emit(this.value());
+
+    if (entered !== null && !sameList(entered, this.value())) {
+      this.savedModelChange.emit(this.value());
+    }
   }
 
   /** A change made while focus is elsewhere — a chip dragged in or out, a
@@ -1033,18 +745,19 @@ export class AddressInput implements FormValueControl<string[]> {
     if (!this.#focused()) this.savedModelChange.emit(this.value());
   }
 
+  // ── list transforms & DOM helpers ─────────────────────────────────────
+
   /** Commits the addresses in a run and leaves the rest in the input: a
       typo, and an address the cap turned away (`limit`) — refused, as a
       typo is. A duplicate is dropped. */
   #settle(input: HTMLInputElement, raw: string): void {
-    const tokens = this.#rules.split(raw);
-    const added = this.#insert(tokens.filter((token) => this.#accepts(token)));
-    const listed = new Set(this.value().map(this.#key));
-    const left = tokens.filter(
-      (token) =>
-        !this.#accepts(token) || (!added.includes(token) && !listed.has(this.#key(token))),
-    );
-    this.#write(input, left.join(', '));
+    const { next, added, leftover } = settleAddresses(this.value(), raw, {
+      rules: this.#rules,
+      limit: this.limit(),
+    });
+    if (added.length) this.value.set(next);
+
+    this.#write(input, leftover);
     this.refused.set(!!input.value);
   }
 
@@ -1053,19 +766,23 @@ export class AddressInput implements FormValueControl<string[]> {
       the list yet; the entry already there keeps its name. Returns what
       was added. */
   #insert(incoming: readonly string[], at = Infinity): string[] {
-    const added: string[] = [];
-    if (!incoming.length) return added;
-    this.value.update((current) => {
-      const seen = new Set(current.map(this.#key));
-      for (const address of incoming) {
-        if (current.length + added.length >= this.limit()) break;
-        if (seen.has(this.#key(address))) continue;
-        seen.add(this.#key(address));
-        added.push(address);
-      }
-      return [...current.slice(0, at), ...added, ...current.slice(at)];
+    const { next, added } = insertAddresses(this.value(), incoming, {
+      rules: this.#rules,
+      limit: this.limit(),
+      at,
     });
+    if (added.length) this.value.set(next);
+
     return added;
+  }
+
+  /** Moves a chip of the list to stand before the entry at `at` (the end,
+      past the last). True when it moved — not when it would stay put. */
+  #reorder(address: string, at: number): boolean {
+    const { next, moved } = reorderAddress(this.value(), address, at);
+    if (moved) this.value.set(next);
+
+    return moved;
   }
 
   /** Puts text in the input — the one way it is written, so `text` follows. */
@@ -1079,9 +796,4 @@ export class AddressInput implements FormValueControl<string[]> {
     const destination = event.relatedTarget as Node | null;
     return !!destination && this.#host.nativeElement.contains(destination);
   }
-}
-
-/** The same entries, in the same order. */
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((entry, index) => entry === b[index]);
 }

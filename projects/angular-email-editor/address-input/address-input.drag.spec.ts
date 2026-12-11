@@ -56,17 +56,15 @@ function dragChip(chip: Element, target: Element, init: { altKey?: boolean } = {
   return { over, accepted, effect };
 }
 
+/** What the page's announcer last said. */
+const said = () => document.querySelector('[data-email-announcer]')?.textContent ?? '';
+
 function rowParts(row: HTMLElement) {
   return {
     row,
     chips: () => [...row.querySelectorAll<HTMLElement>('[email-address-chip]')],
     list: () => row.querySelector<HTMLElement>('[data-slot=chips]')!,
     input: () => row.querySelector<HTMLInputElement>('[data-slot=input]')!,
-    status: (index: number) =>
-      row
-        .querySelectorAll('[email-address-chip]')
-        [index]?.querySelector('[data-slot=status]')
-        ?.textContent?.trim() ?? '',
   };
 }
 
@@ -148,7 +146,7 @@ describe('AddressInput drag and drop', () => {
     expect(host.envelope.to().touched()).toBe(true);
     expect(host.envelope.cc().touched()).toBe(true);
     // The moved chip says where it went.
-    expect(cc.status(0)).toBe('Moved to Cc: Ada <ada@example.com>');
+    expect(said()).toBe('Moved to Cc: Ada <ada@example.com>');
   });
 
   it('copies with Alt (Option): the source keeps its chip', async () => {
@@ -175,7 +173,7 @@ describe('AddressInput drag and drop', () => {
     expect(host.envelope.to().touched()).toBe(true);
     expect(host.envelope.cc().touched()).toBe(true);
     // The entry that absorbed it says so.
-    expect(cc.status(0)).toBe('Moved to Cc: Ada <ADA@example.com>');
+    expect(said()).toBe('Moved to Cc: Ada <ADA@example.com>');
   });
 
   it('refuses a copy onto a duplicate — there is nothing to copy — out loud', async () => {
@@ -633,7 +631,7 @@ describe('AddressInput drag and drop', () => {
       expect(toControl.current()).toBeNull();
       expect(host.envelope.to().touched()).toBe(true);
       expect(host.envelope.cc().touched()).toBe(true);
-      expect(cc.status(0)).toBe('Moved to Cc: grace@example.com');
+      expect(said()).toBe('Moved to Cc: grace@example.com');
     });
 
     it('absorbs onto a duplicate: it leaves, the target keeps its own', async () => {
@@ -644,7 +642,7 @@ describe('AddressInput drag and drop', () => {
       await fixture.whenStable();
       expect(host.model().to).toEqual([]);
       expect(host.model().cc).toEqual(['ada@example.com']);
-      expect(cc.status(0)).toBe('Moved to Cc: Ada <ada@example.com>');
+      expect(said()).toBe('Moved to Cc: Ada <ada@example.com>');
     });
 
     it('moves nothing onto a full row, a locked row, or itself', async () => {
