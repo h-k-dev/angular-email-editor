@@ -196,7 +196,10 @@
   box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: var(--writer-column-min, 0);
-  max-inline-size: var(--writer-column, none);
+  // The bar and the envelope are the app's, not the email's: never wider
+  // than the sheet (100cqi — the host is their container where the sheet
+  // scrolls), however far a fixed-width email runs the editor on beside them.
+  max-inline-size: min(var(--writer-column, 100cqi), 100cqi);
   margin-inline: auto;
 }
 

@@ -269,9 +269,12 @@ section[email-compose] {
     color: var(--mat-sys-on-surface);
   }
 
+  // The ring is drawn inside the button: it stands flush with the row's end,
+  // and a frame that clips its row (Material's field wrapper does) would cut
+  // a ring drawn outside it.
   &:focus-visible {
     outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 }
 

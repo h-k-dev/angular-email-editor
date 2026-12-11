@@ -19,7 +19,10 @@
 // paper's still, and starts the marquee (`marqueeStart`).
 :host([data-layout='document']) {
   --writer-column: var(--email-column-max);
-  --writer-column-min: var(--email-column-min);
+  // The column's floor is the width an email is written for — where the
+  // sheet has it. A narrower sheet (a phone) is the floor itself: nothing
+  // is held wider than the screen (100cqi: the writer's own width).
+  --writer-column-min: min(var(--email-column-min), 100cqi);
   --writer-radius: 0;
   --writer-shadow: none;
   // A page: downwards the bar and the envelope go up with the text, only
