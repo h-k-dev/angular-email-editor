@@ -169,9 +169,11 @@ $active-wash: var(
   user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color var(--mat-sys-transition-duration, 0.15s) var(--_menu-curve),
-    transform var(--mat-sys-transition-duration, 0.15s) var(--_menu-curve);
+  // The wash is not transitioned: it moves with the pointer, on and off at
+  // once, as a native menu's does. Faded, the row being left trails behind
+  // the pointer (and faded both ways, two rows are half lit at a time) —
+  // a flicker when the pointer runs down the list.
+  transition: transform var(--mat-sys-transition-duration, 0.15s) var(--_menu-curve);
   --_menu-curve: cubic-bezier(0.4, 0, 0.2, 1);
 
   mat-icon {
@@ -194,10 +196,6 @@ $active-wash: var(
     [data-active='true']
   ) {
     background-color: var(--email-suggestion-menu-item-hover-background, #{$active-wash});
-    // The wash arrives at once and only fades on the way out: fading in as
-    // well cross-fades two rows whenever the pointer moves from one to the
-    // next — both half lit for the length of the transition, a flicker.
-    transition-duration: 0s, var(--mat-sys-transition-duration, 0.15s);
   }
 
   // Pressed: a squash too small to see as motion, enough to feel.
@@ -309,7 +307,7 @@ $active-wash: var(
 /// from 98% of its size, on a spring with no overshoot — quick at first,
 /// settling slowly — while it fades in on twice the spring's progress, so it
 /// is all there within the first quarter and only the size is still
-/// settling. It leaves on the same spring, in a third of the time.
+/// settling. It leaves on the same spring, in the same time.
 ///
 /// No travel: where it comes from is its `transform-origin`, the side (or
 /// the row) that faces what it opened from — set by whatever places it (the
@@ -360,8 +358,11 @@ $spring-fade: linear(
   1 29.167%,
   1 100%
 );
-$enter-duration: 350ms;
-$leave-duration: 120ms;
+// Both lengths are the host's one motion unit
+// (`--mat-sys-transition-duration`, 0.15s). The spring keeps its shape —
+// only how long it takes comes from the unit.
+$enter-duration: var(--mat-sys-transition-duration, 0.15s);
+$leave-duration: var(--mat-sys-transition-duration, 0.15s);
 
 /// A menu arriving — on whatever element comes in (`.menu-enter`, or a
 /// submenu each time it is shown).
