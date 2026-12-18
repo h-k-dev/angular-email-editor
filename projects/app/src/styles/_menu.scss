@@ -71,7 +71,17 @@ $active-wash: var(
     --email-suggestion-menu-background,
     var(--mat-sys-surface-container, light-dark(#f0f4f9, #1e1f20))
   );
-  border-radius: var(--email-suggestion-menu-corner, var(--mat-sys-corner-medium, 12px));
+  --_menu-corner: var(--email-suggestion-menu-corner, var(--mat-sys-corner-large, 10px));
+  border-radius: var(--_menu-corner);
+
+  // A squircle where the browser draws one, the plain radius where it does
+  // not. Drawn twice as large: a squircle reads as round as a circle's
+  // corner of half its radius.
+  @supports (corner-shape: squircle) {
+    corner-shape: squircle;
+    border-radius: calc(var(--_menu-corner) * 2);
+  }
+
   box-shadow: var(--email-suggestion-menu-shadow, var(--mat-sys-float-shadow));
   // Rows are inset by the band; nothing paints past the rounded edge.
   overflow: clip;
@@ -81,7 +91,7 @@ $active-wash: var(
     var(--mat-sys-body-medium-font, system-ui, sans-serif)
   );
   font-size: var(--email-suggestion-menu-font-size, var(--mat-sys-body-medium-size, 0.875rem));
-  font-weight: var(--email-suggestion-menu-font-weight, var(--mat-sys-body-medium-weight, 400));
+  font-weight: var(--email-suggestion-menu-font-weight, var(--mat-sys-label-large-weight, 500));
   line-height: var(
     --email-suggestion-menu-line-height,
     var(--mat-sys-body-medium-line-height, 1.25rem)
@@ -133,10 +143,21 @@ $active-wash: var(
   );
   box-sizing: border-box;
   border: none;
-  border-radius: var(
+  // The panel's corner less the inset band, plus 2px: strictly concentric
+  // (no `+ 2px`) is 6px under a 10px panel, and on a 32px row that reads
+  // as a sharp box inside a round panel.
+  --_menu-item-corner: var(
     --email-suggestion-menu-item-corner,
-    max(0px, calc(var(--mat-sys-corner-medium, 8px) - var(--mat-sys-menu-inset, 4px)))
+    max(0px, calc(var(--mat-sys-corner-large, 10px) - var(--mat-sys-menu-inset, 4px) + 2px))
   );
+  border-radius: var(--_menu-item-corner);
+
+  // The panel's squircle (see `panel`), on its rows.
+  @supports (corner-shape: squircle) {
+    corner-shape: squircle;
+    border-radius: calc(var(--_menu-item-corner) * 2);
+  }
+
   background: none;
   color: inherit;
   font: inherit;
@@ -173,6 +194,10 @@ $active-wash: var(
     [data-active='true']
   ) {
     background-color: var(--email-suggestion-menu-item-hover-background, #{$active-wash});
+    // The wash arrives at once and only fades on the way out: fading in as
+    // well cross-fades two rows whenever the pointer moves from one to the
+    // next — both half lit for the length of the transition, a flicker.
+    transition-duration: 0s, var(--mat-sys-transition-duration, 0.15s);
   }
 
   // Pressed: a squash too small to see as motion, enough to feel.

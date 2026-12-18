@@ -222,10 +222,15 @@ html {
   /* One width floor for every menu — the table grip's: no menu of its own
    * says another (user, 2026-10-27). */
   --email-suggestion-menu-min-width: 208px;
+  /* The corners and the label weight of styles/_menu.scss, said here for the
+   * library's own menu too: a 10px panel, and its row's corner the panel's
+   * less the inset band, plus 2px (8px). */
+  --email-suggestion-menu-corner: var(--mat-sys-corner-large);
   --email-suggestion-menu-item-corner: max(
     0px,
-    calc(var(--mat-sys-corner-medium) - var(--mat-sys-menu-inset))
+    calc(var(--mat-sys-corner-large) - var(--mat-sys-menu-inset) + 2px)
   );
+  --email-suggestion-menu-font-weight: var(--mat-sys-label-large-weight, 500);
   --email-suggestion-menu-item-hover-background: var(--mat-sys-menu-item-active-background);
   --email-suggestion-menu-item-active-background: var(--mat-sys-menu-item-active-background);
   --email-suggestion-menu-item-active-color: currentColor;
